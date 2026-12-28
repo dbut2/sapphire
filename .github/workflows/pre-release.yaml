@@ -15,13 +15,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Generate GitHub App token
-        id: generate-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ secrets.GH_CLIENT_ID }}
-          private-key: ${{ secrets.GH_PRIVATE_KEY }}
-
       - name: Generate tag name
         id: tag
         run: |
@@ -45,7 +38,7 @@ jobs:
 
       - name: Delete old dev releases
         env:
-          GH_TOKEN: ${{ steps.generate-token.outputs.token }}
+          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: |
           gh release list --json tagName,isPrerelease --limit 100 | \
             jq -r '.[] | select(.isPrerelease) | .tagName' | \
@@ -58,4 +51,4 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.tag_name }}
           prerelease: true
-          token: ${{ steps.generate-token.outputs.token }}
+          token: ${{ secrets.BOT_TOKEN }}
