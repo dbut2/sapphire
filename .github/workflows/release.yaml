@@ -2,7 +2,8 @@ name: Release
 
 on:
   release:
-    types: [published]
+    types: [released]
+  workflow_dispatch:
 
 jobs:
   release:
@@ -10,18 +11,11 @@ jobs:
       contents: write
     name: Release
     runs-on: macos-latest
+    env:
+      VERSION: ${{ github.event.release.tag_name || github.sha }}
 
     steps:
       - uses: actions/checkout@v7
-
-      - name: Generate GitHub App token
-        id: generate-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ secrets.GH_CLIENT_ID }}
-          private-key: ${{ secrets.GH_PRIVATE_KEY }}
-          repositories: dbut2.github.io
-          owner: dbut2
 
       - uses: actions/setup-go@v7
         with:
@@ -32,54 +26,50 @@ jobs:
           SAPPHIRE_KEY: ${{ secrets.SAPPHIRE_KEY }}
         run: make decrypt
 
-      - name: Build macOS universal binary
+      - name: Build macOS
+        if: github.event_name == 'release'
         run: |
-          CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -o build/sapphire-amd64 .
-          CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -o build/sapphire-arm64 .
-          lipo -create -output build/sapphire build/sapphire-amd64 build/sapphire-arm64
-          mkdir -p Sapphire.app/Contents/MacOS/
-          cp build/sapphire Sapphire.app/Contents/MacOS/sapphire
+          make build
+          mv build/sapphire build/sapphire-universal
 
       - name: Build WASM
-        run: GOOS=js GOARCH=wasm go build -o build/sapphire.wasm ./cmd/web
+        run: make wasm
 
-      - name: Upload universal binary
-        uses: svenstaro/upload-release-action@v2
+      - name: Upload to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$VERSION" --clobber build/sapphire-universal build/sapphire-arm64 build/sapphire-amd64 build/sapphire.wasm
+
+      - name: Generate GitHub App token
+        id: generate-token
+        uses: actions/create-github-app-token@v3
         with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: build/sapphire
-          asset_name: sapphire-universal
-          tag: ${{ github.ref }}
+          client-id: ${{ secrets.GH_CLIENT_ID }}
+          private-key: ${{ secrets.GH_PRIVATE_KEY }}
+          repositories: dbut2.github.io
+          owner: dbut2
 
-      - name: Upload arm64 binary
-        uses: svenstaro/upload-release-action@v2
+      - uses: actions/checkout@v7
         with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: build/sapphire-arm64
-          asset_name: sapphire-arm64
-          tag: ${{ github.ref }}
+          repository: dbut2/dbut2.github.io
+          token: ${{ steps.generate-token.outputs.token }}
+          path: site
 
-      - name: Upload amd64 binary
-        uses: svenstaro/upload-release-action@v2
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: build/sapphire-amd64
-          asset_name: sapphire-amd64
-          tag: ${{ github.ref }}
-
-      - name: Upload WASM
-        uses: svenstaro/upload-release-action@v2
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: build/sapphire.wasm
-          asset_name: sapphire.wasm
-          tag: ${{ github.ref }}
-
-      - name: Trigger static site update
+      - name: Update site
         run: |
-          curl -X POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer ${{ steps.generate-token.outputs.token }}" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            https://api.github.com/repos/dbut2/dbut2.github.io/dispatches \
-            -d '{"event_type":"update-external-resource","client_payload":{"resource":"sapphire","tag":"${{ github.ref_name }}"}}'
+          cp build/sapphire.wasm site/static/sapphire.wasm
+          cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" site/static/sapphire-wasm-exec.js
+
+      - uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ steps.generate-token.outputs.token }}
+          path: site
+          labels: automerge
+          author: dylan-botler[bot] <230545208+dylan-botler[bot]@users.noreply.github.com>
+          committer: dylan-botler[bot] <230545208+dylan-botler[bot]@users.noreply.github.com>
+          commit-message: Update sapphire to ${{ env.VERSION }}
+          title: Update sapphire to ${{ env.VERSION }}
+          body: "beep boop beep boop, I've updated sapphire for you. Source: https://github.com/dbut2/sapphire/tree/${{ env.VERSION }}"
+          branch: update-sapphire
+          delete-branch: true
