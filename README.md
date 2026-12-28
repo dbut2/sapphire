@@ -43,7 +43,7 @@ Games known to boot:
 
 ## Requirements
 
-To run Sapphire, you will need a Game Boy Advance BIOS file. Place it at `assets/bios.gba`. The browser build additionally needs a game at `assets/gamepak.gba`. If you have the encrypted versions and the key, `make decrypt` writes both for you.
+To build Sapphire, you will need a Game Boy Advance BIOS file at `assets/bios.gba` and a game at `assets/gamepak.gba`. The build will fail if either is missing. The desktop build never plays that game, so an empty file will do, but the browser build does. If you have the key, `make decrypt` writes both for you.
 
 ## Installation
 
@@ -93,7 +93,7 @@ For development, besides the standard Go tools, Sapphire includes a `Makefile` t
 - `make wasm` - Build the project for WebAssembly.
 - `make run` - Build and execute the project for macOS.
 - `make package` - Package the built binary for distribution.
-- `make test` - Run tests.
+- `make test` - Run tests (requires the files from `make decrypt`).
 - `make lint` - Run linter to check the code.
 - `make decrypt` - Decrypt BIOS and default gamepak (requires `SAPPHIRE_KEY`).
 
