@@ -36,9 +36,18 @@ jobs:
           echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
           echo "Generated tag: $TAG_NAME (from latest: $LATEST_TAG)"
 
+      - name: Generate token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.GH_CLIENT_ID }}
+          private-key: ${{ secrets.GH_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+
       - name: Delete old dev releases
         env:
-          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
         run: |
           gh release list --json tagName,isPrerelease --limit 100 | \
             jq -r '.[] | select(.isPrerelease) | .tagName' | \
@@ -51,4 +60,4 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.tag_name }}
           prerelease: true
-          token: ${{ secrets.BOT_TOKEN }}
+          token: ${{ steps.token.outputs.token }}
